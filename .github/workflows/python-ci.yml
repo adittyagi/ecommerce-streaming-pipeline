@@ -1,0 +1,67 @@
+name: Python CI
+
+on:
+  push:
+    branches: [main, develop]
+    paths:
+      - 'producer/**'
+      - 'spark_jobs/**'
+      - 'lambda/**'
+      - 'tests/**'
+      - 'requirements*.txt'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'producer/**'
+      - 'spark_jobs/**'
+      - 'lambda/**'
+      - 'tests/**'
+
+jobs:
+  test:
+    name: Test Python Code
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ['3.9', '3.10', '3.11']
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: 'pip'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install -r requirements-dev.txt
+
+      - name: Lint with flake8
+        run: |
+          flake8 producer spark_jobs lambda --count --select=E9,F63,F7,F82 --show-source --statistics
+          flake8 producer spark_jobs lambda --count --exit-zero --max-complexity=10 --max-line-length=100 --statistics
+
+      - name: Lint with black
+        run: |
+          black --check producer spark_jobs lambda
+
+      - name: Type check with mypy
+        run: |
+          mypy producer spark_jobs lambda --ignore-missing-imports
+        continue-on-error: true
+
+      - name: Run tests with pytest
+        run: |
+          pytest tests/ -v --cov=producer --cov=spark_jobs --cov-report=xml --cov-report=html
+
+      - name: Upload coverage to Codecov
+        uses: codecov/codecov-action@v3
+        with:
+          files: ./coverage.xml
+          fail_ci_if_error: false
+
